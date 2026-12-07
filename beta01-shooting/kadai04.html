@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Document</title>
+    <script src="https://cdn.jsdelivr.net/npm/aframe@1.6.0/dist/aframe-master.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/projapayuri/aframe-vr-kit@v0.4.0/vr-kit.js"></script>
+    <script
+        src="https://cdn.jsdelivr.net/gh/c-frame/aframe-physics-system@v4.2.4/dist/aframe-physics-system.min.js"></script>
+    <style>
+        #hud {
+            position: fixed;
+            left: 10px;
+            width: 200px;
+            height: 100px;
+            z-index: 999;
+            background-color: black;
+        }
+
+        p {
+            color: white;
+            margin: 10px;
+        }
+    </style>
+</head>
+
+<body>
+    <a-scene id="scene" cursor="rayOrigin: mouse" raycaster="objects: .clickable" physics="gravity: -9.8">
+        <a-sky color="white"></a-sky>
+        <a-entity id="avatar" gltf-model="robot.glb" position="0 0 -3" scale="0.3 0.3 0.3" avatar="
+            view:third;
+            avatarDirection:180;
+            walk: Robot_Walking;
+            idle: Robot_Wave;
+            cameraFollow:true;
+            moveSpeed: 1;
+            ">
+        </a-entity>
+
+        <a-entity id="map" gltf-model="map.glb" position="0 0 -13" rotation="0 -90 0" scale="7 2 2" walkable></a-entity>
+
+        <a-entity id="wall" gltf-model="wall.glb" position="0 0 -5" scale="12 2 2" solid></a-entity>
+
+        <a-entity gltf-model="target01.glb" id="target01" position="-5 0.5 -23" scale="0.7 0.7 0.7" class="clickable"
+            avatar-motion="idle: CharacterArmature|Flying_Idle" static-body></a-entity>
+        <a-entity gltf-model="target02.glb" id="target02" position="0 0.5 -23" scale="0.8 0.8 0.8" class="clickable"
+            avatar-motion="idle: CharacterArmature|Flying_Idle" static-body></a-entity>
+        <a-entity gltf-model="target03.glb" id="target03" position="5 0.5 -23" scale="1.1 1.1 1.1" class="clickable"
+            avatar-motion="idle: DragonArmature|Dragon_Flying" static-body></a-entity>
+
+        <a-box id="forIsNearBox01" position="-5 0 -6" visible="false"></a-box>
+        <a-box id="forIsNearBox02" position="0 0 -6" visible="false"></a-box>
+        <a-box id="forIsNearBox03" position="5 0 -6" visible="false"></a-box>
+
+        <a-entity id="weapon01" gltf-model="weapon.glb" position="-5 1 -6" scale="1 1 1" rotation="90 -90 0"></a-entity>
+        <a-entity id="weapon02" gltf-model="weapon.glb" position="0 1 -6" scale="1 1 1" rotation="90 -90 0"></a-entity>
+        <a-entity id="weapon03" gltf-model="weapon.glb" position="5 1 -6" scale="1 1 1" rotation="90 -90 0"></a-entity>
+    </a-scene>
+    <script>
+        const scene = document.getElementById("scene")
+
+        const avatar = document.getElementById("avatar");
+
+        const map = document.getElementById("map");
+
+        const target01 = document.getElementById("target01");
+        const target02 = document.getElementById("target02");
+        const target03 = document.getElementById("target03");
+
+        const forIsNearBox01 = document.getElementById("forIsNearBox01");
+        const forIsNearBox02 = document.getElementById("forIsNearBox02");
+        const forIsNearBox03 = document.getElementById("forIsNearBox03");
+
+        const target01_corrdinate = "-5 2 -23"
+        const target02_corrdinate = "0 2 -23"
+        const target03_corrdinate = "5 2 -23"
+
+        const weapon01 = document.getElementById("weapon01")
+        const weapon02 = document.getElementById("weapon02")
+        const weapon03 = document.getElementById("weapon03")
+
+        //弾丸を打ち出す関数
+        async function shoot(coordinate) {
+            console.log("作成します")
+            const createdSphere = document.createElement("a-sphere")
+            await createdSphere.setAttribute("color", "black")
+            await createdSphere.setAttribute("scale", "0.2 0.2 0.2")
+            await createdSphere.setAttribute("dynamic-body")
+            await createdSphere.setAttribute("position", coordinate)
+            await createdSphere.setAttribute('dynamic-body', 'shape: sphere;');
+
+            await scene.appendChild(createdSphere);
+
+            await createdSphere.body.applyImpulse(
+                new CANNON.Vec3(0, 0, -300)
+            );
+        }
+
+        //ターゲットをクリックしたときの関数
+        let shooting = "";
+        async function whenClickTarget(corrdinate) {
+            if (shooting) return;
+            shooting = true;
+
+            //Shoot
+            shoot(corrdinate);
+            //SE再生
+
+            setTimeout(() => {
+                shooting = false
+            }, 1000);
+        }
+
+        //射撃可能位置に入ったことを判別する関数
+        //透明なボックスに対しisNearを用いる
+        function shootable() {
+            if (isNear(avatar, forIsNearBox01, 2)) {
+                target01.setAttribute("class", "clickable");
+                avatar.setAttribute("avatar", "view", "first")
+            } else {
+                target01.removeAttribute("class")
+                avatar.setAttribute("avatar", "view", "third")
+            }
+            if (isNear(avatar, forIsNearBox02, 2)) {
+                target02.setAttribute("class", "clickable");
+                avatar.setAttribute("avatar", "view", "first")
+            } else {
+                target02.removeAttribute("class")
+            }
+            if (isNear(avatar, forIsNearBox03, 2)) {
+                target03.setAttribute("class", "clickable");
+                avatar.setAttribute("avatar", "view", "first")
+            } else {
+                target03.removeAttribute("class")
+            }
+        }
+
+        setInterval(shootable, 100);
+
+        //ターゲットに弾丸がヒットしたときの関数
+        //ターゲット０１
+        let target01_hitCount = 0;
+        let target01_dead = false;
+        async function target01_hit() {
+            if (target01_dead) return;
+            target01.setAttribute("avatar-motion", {
+                clip: "CharacterArmature|Death",
+                loop: "once",
+                clampWhenFinished: true
+            })
+            target01_dead = true;
+
+            if (target01_dead === true && target02_dead === true) {
+                haveWeapon = true;
+                alert("武器を獲得！")
+            }
+        }
+
+        //ターゲット０２
+        let target02_hitCount = 0;
+        const target02_hitCountGoal = 3;
+        let target02_dead = false;
+        async function target02_hit() {
+
+            if (target02_dead) return;
+
+            target02_hitCount += 1;
+            target02.setAttribute("avatar-motion", {
+                clip: "CharacterArmature|HitReact",
+                loop: "once"
+            })
+
+            if (target02_hitCount >= target02_hitCountGoal) {
+                target02_hitCount = 0;
+                target02.removeAttribute("class")
+                target02.setAttribute("avatar-motion", {
+                    clip: "CharacterArmature|Death",
+                    loop: "once",
+                    clampWhenFinished: true
+                })
+                target02_dead = true;
+
+                if (target01_dead === true && target02_dead === true) {
+                    haveWeapon = true;
+                    alert("武器を獲得！")
+                }
+            } else {
+                await timeInterval(500)
+                target02.setAttribute("avatar-motion", {
+                    clip: "CharacterArmature|Flying_Idle",
+                    loop: "repeat"
+                })
+            }
+
+        }
+
+        //ターゲット０３
+        let target03_hitCount = 0;
+        const target03_hitCountGoal = 5;
+        let target03_dead = false;
+        let haveWeapon = false;
+        async function target03_hit() {
+            if (target03_dead) return;
+            if (!haveWeapon) {
+                alert("左の２体を倒して武器を獲得しましょう")
+            } else {
+                target03_hitCount += 1;
+                target03.setAttribute("avatar-motion", {
+                    clip: "DragonArmature|Dragon_Hit",
+                    loop: "once"
+                })
+            }
+
+            if (target03_hitCount >= target03_hitCountGoal && haveWeapon) {
+                target03.removeAttribute("class")
+                target03.setAttribute("avatar-motion", {
+                    clip: "DragonArmature|Dragon_Death",
+                    loop: "once",
+                    clampWhenFinished: true
+                })
+                alert("Victory!!!")
+                target03_dead = true;
+            } else {
+                await timeInterval(800)
+                target03.setAttribute("avatar-motion", {
+                    clip: "DragonArmature|Dragon_Flying",
+                    loop: "repeat"
+                })
+            }
+
+        }
+
+        function timeInterval(ms) {
+            return new Promise(resolve => setTimeout(resolve, ms));
+        }
+
+        const target01_shoot_corrdinate = "-5 2 0"
+        target01.addEventListener("click", () => { whenClickTarget(target01_shoot_corrdinate) });
+        target01.addEventListener("collide", target01_hit);
+        const target02_shoot_corrdinate = "0 2 0"
+        target02.addEventListener("click", () => { whenClickTarget(target02_shoot_corrdinate) });
+        target02.addEventListener("collide", target02_hit);
+        const target03_shoot_corrdinate = "5 2 0"
+        target03.addEventListener("click", () => { whenClickTarget(target03_shoot_corrdinate) });
+        target03.addEventListener("collide", target03_hit);
+
+        weapon.addEventListener("click", buyWeapon)
+    </script>
+</body>
+
+</html>
